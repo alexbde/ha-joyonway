@@ -1,3 +1,6 @@
+Failed to create stream fd: Operation not permitted
+Failed to create stream fd: Operation not permitted
+Failed to create stream fd: Operation not permitted
 """Data update coordinator for Joyonway spa integration.
 
 Maintains a persistent TCP connection to the RS485 bridge, continuously
@@ -494,7 +497,9 @@ class JoyonwayCoordinator(DataUpdateCoordinator):
                 self._available = True
                 self._disconnect_ts = None
                 self._reconnect_delay = 1.0
-                self._reader_task = self.hass.async_create_task(self._reader_loop())
+                self._reader_task = self.hass.async_create_background_task(
+                    self._reader_loop(), "joyonway_reader_loop"
+                )
                 _LOGGER.info("RS485 bridge connected: %s:%s", self.host, self.port)
             except (OSError, asyncio.TimeoutError) as err:
                 _LOGGER.warning("RS485 bridge connection failed: %s", err)
