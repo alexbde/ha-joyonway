@@ -1,3 +1,6 @@
+Failed to create stream fd: Operation not permitted
+Failed to create stream fd: Operation not permitted
+Failed to create stream fd: Operation not permitted
 # ruff: noqa: E402
 """Optional Home Assistant runtime tests for entity behavior.
 
@@ -33,7 +36,12 @@ from custom_components.joyonway.binary_sensor import (
     JoyonwayBinarySensor,
     JoyonwayBridgeConnectivity,
 )
-from homeassistant.const import CONF_HOST
+from homeassistant.const import (
+    CONF_HOST,
+    MAJOR_VERSION,
+    MINOR_VERSION,
+    UnitOfTemperature,
+)
 from custom_components.joyonway.climate import SpaClimate
 from custom_components.joyonway.const import (
     OZONE_MODE_AUTO,
@@ -307,6 +315,23 @@ def test_climate_action_mapping(entry: SimpleNamespace) -> None:
     assert ozone.hvac_action == HVACAction.FAN
     assert standby.hvac_action == HVACAction.IDLE
     assert heater_off.hvac_action == HVACAction.OFF
+
+
+def test_climate_uses_temperature_api_for_installed_ha_version(
+    entry: SimpleNamespace,
+) -> None:
+    climate = SpaClimate(
+        DummyCoordinator(data={"current_temperature": 29, "setpoint": 31}), entry
+    )
+
+    if (MAJOR_VERSION, MINOR_VERSION) >= (2026, 11):
+        assert climate.native_temperature_unit == UnitOfTemperature.CELSIUS
+        assert climate.native_current_temperature == 29
+        assert climate.native_target_temperature == 31
+    else:
+        assert climate.temperature_unit == UnitOfTemperature.CELSIUS
+        assert climate.current_temperature == 29
+        assert climate.target_temperature == 31
 
 
 @pytest.mark.asyncio
