@@ -89,22 +89,20 @@ class P25BaseAdapter(JoyonwayBaseAdapter):
     has_blower: bool = True
 
     heater_state_map = {
-        # Base offset 0x40 (e.g. P25B85 v1.6 / v1.8)
-        0x40: "off",
-        0x50: "standby",
-        0x51: "circulation",
-        0x55: "heating",
-        0x54: "heating",
-        0x41: "ozone",
-        0xC1: "ozone",
-        # Base offset 0x00 (e.g. P25B37, P25B85 v1.5)
         0x00: "off",
+        0x01: "ozone",
         0x10: "standby",
         0x11: "circulation",
-        0x15: "heating",
         0x14: "heating",
-        0x01: "ozone",
+        0x15: "heating",
+        0x40: "off",
+        0x41: "ozone",
+        0x50: "standby",
+        0x51: "circulation",
+        0x54: "heating",
+        0x55: "heating",
         0x81: "ozone",
+        0xC1: "ozone",
     }
 
     _cmd_prefix_byte = 0x20
