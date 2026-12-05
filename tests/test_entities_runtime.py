@@ -511,6 +511,27 @@ async def test_climate_set_temperature_accepts_hvac_mode_without_temperature(
     assert climate._debounce_task is None
     climate._cancel_pending_hvac_timeout()
 
+
+@pytest.mark.asyncio
+async def test_climate_set_temperature_rejects_hvac_mode_in_auto_mode(
+    entry: SimpleNamespace,
+) -> None:
+    """Invalid/disallowed hvac_mode fails fast without scheduling temperature."""
+    coordinator = DummyCoordinator(
+        data={"status": "off", "setpoint": 30, "heater_mode": "auto"}
+    )
+    climate = SpaClimate(coordinator, entry)
+    climate.hass = DummyHass()
+    climate.async_write_ha_state = lambda: None
+
+    with pytest.raises(HomeAssistantError, match="Manual heating is disabled"):
+        await climate.async_set_temperature(temperature=36, hvac_mode=HVACMode.HEAT)
+
+    assert climate._pending_temp is None
+    assert climate._debounce_task is None
+    coordinator.async_send_command.assert_not_awaited()
+
+
 @pytest.mark.asyncio
 async def test_light_double_click_blocked(entry: SimpleNamespace) -> None:
     """Light toggle-lock guard: second click is ignored while in-flight."""

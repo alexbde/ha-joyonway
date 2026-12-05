@@ -16,6 +16,7 @@ import logging
 from typing import Any
 
 from homeassistant.components.climate import (
+    ATTR_HVAC_MODE,
     ClimateEntity,
     ClimateEntityFeature,
     HVACAction,
@@ -267,9 +268,14 @@ class SpaClimate(JoyonwayCoordinatorEntity, ClimateEntity):
         )
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
-        """Set target temperature and optionally HVAC mode."""
+        """Set target temperature (with slider debouncing) and optional HVAC mode.
+
+        When the slider is dragged, this gets called many times rapidly.
+        We debounce: wait TEMP_DEBOUNCE_SECONDS after the last call, then
+        send only the final value. This prevents flooding the RS485 bus.
+        """
         temperature = kwargs.get(ATTR_TEMPERATURE)
-        hvac_mode = kwargs.get("hvac_mode")
+        hvac_mode: HVACMode | None = kwargs.get(ATTR_HVAC_MODE)
 
         # Handle an optional HVAC mode supplied with climate.set_temperature.
         if hvac_mode is not None:
