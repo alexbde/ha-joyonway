@@ -192,18 +192,21 @@ _ISSUE_80_FRAME = bytes.fromhex(
 )
 
 
-def test_issue_88_frame_parses_with_p25_byte_map() -> None:
-    """The reported board-v1.5 frame parses correctly with the P25 byte map."""
+@pytest.mark.parametrize("model", ["P25B85", "P25B37"])
+def test_issue_88_frame_parses_with_p25_byte_map(model: str) -> None:
+    """The reported board-v1.5 frame parses correctly on both P25 adapters."""
     assert is_broadcast(_ISSUE_88_FRAME)
     assert validate_frame(_ISSUE_88_FRAME)
 
     logical = unescape_frame(_ISSUE_88_FRAME)
-    data = get_adapter("P25B37").parse_status(logical)
+    data = get_adapter(model).parse_status(logical)
 
     assert data is not None
     assert data["current_temperature"] == 37  # 99 F
     assert data["setpoint"] == 40  # 104 F
     assert data["status"] == "heating"
+    assert data["heater_active"] is True
+    assert data["heater_enabled"] is True
     assert data["jets"] == "off"
     assert data["heat_slot1_start"] == (8, 30)
     assert data["heat_slot1_end"] == (11, 30)

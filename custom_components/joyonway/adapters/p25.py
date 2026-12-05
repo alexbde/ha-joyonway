@@ -89,12 +89,19 @@ class P25BaseAdapter(JoyonwayBaseAdapter):
     has_blower: bool = True
 
     heater_state_map = {
+        0x00: "off",
+        0x01: "ozone",
+        0x10: "standby",
+        0x11: "circulation",
+        0x14: "heating",
+        0x15: "heating",
         0x40: "off",
+        0x41: "ozone",
         0x50: "standby",
         0x51: "circulation",
-        0x55: "heating",
         0x54: "heating",
-        0x41: "ozone",
+        0x55: "heating",
+        0x81: "ozone",
         0xC1: "ozone",
     }
 
@@ -296,15 +303,6 @@ class P25B37Adapter(P25BaseAdapter):
         "cyan",
         "white",
     ]
-    heater_state_map = {
-        0x00: "off",
-        0x01: "ozone",
-        0x10: "standby",
-        0x11: "circulation",
-        0x14: "heating",
-        0x15: "heating",
-        0x81: "ozone",
-    }
 
 
 _P25_ENTITIES: list[SpaEntityDescription] = [
