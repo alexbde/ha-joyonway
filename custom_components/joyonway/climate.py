@@ -22,7 +22,13 @@ from homeassistant.components.climate import (
     HVACAction,
     HVACMode,
 )
-from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature, PRECISION_WHOLE
+from homeassistant.const import (
+    ATTR_TEMPERATURE,
+    MAJOR_VERSION,
+    MINOR_VERSION,
+    PRECISION_WHOLE,
+    UnitOfTemperature,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -35,6 +41,7 @@ _LOGGER = logging.getLogger(__name__)
 # Debounce delay for temperature slider (seconds).
 # Waits this long after the last set_temperature call before sending.
 TEMP_DEBOUNCE_SECONDS = 0.5
+NATIVE_CLIMATE_TEMPERATURES = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 11)
 
 
 class ManualHeatingDisabled(HomeAssistantError):
@@ -68,7 +75,10 @@ class SpaClimate(JoyonwayCoordinatorEntity, ClimateEntity):
     _attr_icon = "mdi:hot-tub"
     _attr_hvac_modes = [HVACMode.HEAT, HVACMode.OFF]
     _attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    if NATIVE_CLIMATE_TEMPERATURES:
+        _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    else:
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_precision = PRECISION_WHOLE
     _attr_target_temperature_step = 1.0
     _enable_turn_on_off_backwards_compat = False
@@ -156,21 +166,43 @@ class SpaClimate(JoyonwayCoordinatorEntity, ClimateEntity):
         self._pending_hvac_timeout_task = None
         self.async_write_ha_state()
 
-    @property
-    def current_temperature(self) -> float | None:
+    def _get_current_temperature(self) -> float | None:
         """Return the current water temperature."""
         if self.coordinator.data is None:
             return None
         return self.coordinator.data.get("current_temperature")
 
-    @property
-    def target_temperature(self) -> float | None:
+    def _get_target_temperature(self) -> float | None:
         """Return the target (setpoint) temperature."""
         if self._pending_temp is not None:
             return float(self._pending_temp)
         if self.coordinator.data is None:
             return None
         return self.coordinator.data.get("setpoint")
+
+    if NATIVE_CLIMATE_TEMPERATURES:
+
+        @property
+        def native_current_temperature(self) -> float | None:
+            """Return the current water temperature."""
+            return self._get_current_temperature()
+
+        @property
+        def native_target_temperature(self) -> float | None:
+            """Return the target (setpoint) temperature."""
+            return self._get_target_temperature()
+
+    else:
+
+        @property
+        def current_temperature(self) -> float | None:
+            """Return the current water temperature (legacy HA API)."""
+            return self._get_current_temperature()
+
+        @property
+        def target_temperature(self) -> float | None:
+            """Return the target (setpoint) temperature (legacy HA API)."""
+            return self._get_target_temperature()
 
     @property
     def hvac_mode(self) -> HVACMode:
