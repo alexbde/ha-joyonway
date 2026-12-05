@@ -166,10 +166,18 @@ def test_parse_rejects_wrong_signature(
     [
         (HEATER_OFF, "off", False, False),
         (HEATER_STANDBY, "standby", False, False),
+        (0x51, "circulation", False, False),
         (HEATER_HEATING, "heating", True, False),
         (0x54, "heating", True, False),
         (HEATER_OZONE, "ozone", False, True),
         (0xC1, "ozone", False, True),
+        (0x00, "off", False, False),
+        (0x10, "standby", False, False),
+        (0x11, "circulation", False, False),
+        (0x15, "heating", True, False),
+        (0x14, "heating", True, False),
+        (0x01, "ozone", False, True),
+        (0x81, "ozone", False, True),
         (0x99, "unknown", False, False),
     ],
 )
