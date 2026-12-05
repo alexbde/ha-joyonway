@@ -1,6 +1,3 @@
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
 # ruff: noqa: E402
 """Optional Home Assistant runtime tests for entity behavior.
 
@@ -12,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import time as dt_time
+import importlib.util
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -328,10 +326,67 @@ def test_climate_uses_temperature_api_for_installed_ha_version(
         assert climate.native_temperature_unit == UnitOfTemperature.CELSIUS
         assert climate.native_current_temperature == 29
         assert climate.native_target_temperature == 31
+        climate._pending_temp = 35
+        assert climate.native_target_temperature == 35.0
     else:
         assert climate.temperature_unit == UnitOfTemperature.CELSIUS
         assert climate.current_temperature == 29
         assert climate.target_temperature == 31
+        climate._pending_temp = 35
+        assert climate.target_temperature == 35.0
+
+
+@pytest.mark.parametrize(
+    ("version", "expect_native"),
+    [
+        ((2026, 10), False),
+        ((2026, 11), True),
+        ((2027, 1), True),
+    ],
+)
+def test_climate_temperature_api_version_switch(
+    entry: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    version: tuple[int, int],
+    expect_native: bool,
+) -> None:
+    """Verify both legacy (<2026.11) and native (>=2026.11) climate APIs."""
+    import homeassistant.const as ha_const
+
+    monkeypatch.setattr(ha_const, "MAJOR_VERSION", version[0])
+    monkeypatch.setattr(ha_const, "MINOR_VERSION", version[1])
+
+    climate_path = ROOT / "custom_components" / "joyonway" / "climate.py"
+    spec = importlib.util.spec_from_file_location(
+        "custom_components.joyonway._climate_version_check", climate_path
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    cls = module.SpaClimate
+    entity = cls(
+        DummyCoordinator(data={"current_temperature": 28, "setpoint": 32}), entry
+    )
+
+    if expect_native:
+        assert "_attr_native_temperature_unit" in cls.__dict__
+        assert "_attr_temperature_unit" not in cls.__dict__
+        assert "native_current_temperature" in cls.__dict__
+        assert "native_target_temperature" in cls.__dict__
+        assert "current_temperature" not in cls.__dict__
+        assert "target_temperature" not in cls.__dict__
+        assert entity.native_current_temperature == 28
+        assert entity.native_target_temperature == 32
+    else:
+        assert "_attr_temperature_unit" in cls.__dict__
+        assert "_attr_native_temperature_unit" not in cls.__dict__
+        assert "current_temperature" in cls.__dict__
+        assert "target_temperature" in cls.__dict__
+        assert "native_current_temperature" not in cls.__dict__
+        assert "native_target_temperature" not in cls.__dict__
+        assert entity.current_temperature == 28
+        assert entity.target_temperature == 32
 
 
 @pytest.mark.asyncio

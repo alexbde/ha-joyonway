@@ -1,6 +1,3 @@
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
 """Climate platform for Joyonway spa controllers — spa thermostat control.
 
 Supports setpoint temperatures from 10°C to 40°C in 1°C steps.
@@ -78,8 +75,9 @@ class SpaClimate(JoyonwayCoordinatorEntity, ClimateEntity):
     _attr_icon = "mdi:hot-tub"
     _attr_hvac_modes = [HVACMode.HEAT, HVACMode.OFF]
     _attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE
-    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
-    if not NATIVE_CLIMATE_TEMPERATURES:
+    if NATIVE_CLIMATE_TEMPERATURES:
+        _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    else:
         _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_precision = PRECISION_WHOLE
     _attr_target_temperature_step = 1.0
@@ -168,41 +166,43 @@ class SpaClimate(JoyonwayCoordinatorEntity, ClimateEntity):
         self._pending_hvac_timeout_task = None
         self.async_write_ha_state()
 
+    def _get_current_temperature(self) -> float | None:
+        """Return the current water temperature."""
+        if self.coordinator.data is None:
+            return None
+        return self.coordinator.data.get("current_temperature")
+
+    def _get_target_temperature(self) -> float | None:
+        """Return the target (setpoint) temperature."""
+        if self._pending_temp is not None:
+            return float(self._pending_temp)
+        if self.coordinator.data is None:
+            return None
+        return self.coordinator.data.get("setpoint")
+
     if NATIVE_CLIMATE_TEMPERATURES:
 
         @property
         def native_current_temperature(self) -> float | None:
             """Return the current water temperature."""
-            if self.coordinator.data is None:
-                return None
-            return self.coordinator.data.get("current_temperature")
+            return self._get_current_temperature()
 
         @property
         def native_target_temperature(self) -> float | None:
             """Return the target (setpoint) temperature."""
-            if self._pending_temp is not None:
-                return float(self._pending_temp)
-            if self.coordinator.data is None:
-                return None
-            return self.coordinator.data.get("setpoint")
+            return self._get_target_temperature()
 
     else:
 
         @property
         def current_temperature(self) -> float | None:
             """Return the current water temperature (legacy HA API)."""
-            if self.coordinator.data is None:
-                return None
-            return self.coordinator.data.get("current_temperature")
+            return self._get_current_temperature()
 
         @property
         def target_temperature(self) -> float | None:
             """Return the target (setpoint) temperature (legacy HA API)."""
-            if self._pending_temp is not None:
-                return float(self._pending_temp)
-            if self.coordinator.data is None:
-                return None
-            return self.coordinator.data.get("setpoint")
+            return self._get_target_temperature()
 
     @property
     def hvac_mode(self) -> HVACMode:
