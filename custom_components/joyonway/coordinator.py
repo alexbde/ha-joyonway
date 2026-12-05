@@ -1,6 +1,3 @@
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
 """Data update coordinator for Joyonway spa integration.
 
 Maintains a persistent TCP connection to the RS485 bridge, continuously
@@ -531,7 +528,9 @@ class JoyonwayCoordinator(DataUpdateCoordinator):
         delay = self._reconnect_delay
         self._reconnect_delay = min(self._reconnect_delay * 2, 30.0)
         _LOGGER.info("Reconnecting in %.0fs", delay)
-        self._reconnect_task = self.hass.async_create_task(self._reconnect_after(delay))
+        self._reconnect_task = self.hass.async_create_background_task(
+            self._reconnect_after(delay), "joyonway_reconnect"
+        )
 
     async def _reconnect_after(self, delay: float) -> None:
         """Wait then reconnect."""

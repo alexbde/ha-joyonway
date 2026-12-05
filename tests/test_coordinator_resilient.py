@@ -1,6 +1,3 @@
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
 # ruff: noqa: E402
 """Advanced coordinator tests for the resilient persistent connection model.
 
@@ -51,7 +48,7 @@ class FakeHass:
         self._tasks.append(task)
         return task
 
-    def async_create_background_task(self, coro, name):
+    def async_create_background_task(self, coro, name: str, eager_start: bool = True):
         task = asyncio.create_task(coro, name=name)
         self._tasks.append(task)
         return task
@@ -137,9 +134,7 @@ async def test_connect_guards_against_already_connected(coordinator):
 
 
 @pytest.mark.asyncio
-async def test_reader_uses_background_task_and_shutdown_cancels_it(
-    coordinator, hass
-):
+async def test_reader_uses_background_task_and_shutdown_cancels_it(coordinator, hass):
     """The persistent reader is a named background task and stops on shutdown."""
     mock_reader = AsyncMock()
     mock_reader.read.side_effect = lambda _: asyncio.Future()
@@ -164,6 +159,31 @@ async def test_reader_uses_background_task_and_shutdown_cancels_it(
         assert task.get_name() == "joyonway_reader_loop"
         create_task.assert_called_once()
         assert create_task.call_args.args[1] == "joyonway_reader_loop"
+
+        await coordinator.async_shutdown()
+        await asyncio.sleep(0)
+
+    assert task.cancelled()
+
+
+@pytest.mark.asyncio
+async def test_reconnect_uses_background_task_and_shutdown_cancels_it(
+    coordinator, hass
+):
+    """Reconnect backoff runs as a named background task so offline bridges do not stall startup."""
+    coordinator._reconnect_delay = 100.0
+    with patch.object(
+        hass,
+        "async_create_background_task",
+        wraps=hass.async_create_background_task,
+    ) as create_task:
+        coordinator._schedule_reconnect()
+        task = coordinator._reconnect_task
+
+        assert task is not None
+        assert task.get_name() == "joyonway_reconnect"
+        create_task.assert_called_once()
+        assert create_task.call_args.args[1] == "joyonway_reconnect"
 
         await coordinator.async_shutdown()
         await asyncio.sleep(0)
