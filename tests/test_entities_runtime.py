@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import time as dt_time
+import importlib.util
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -33,7 +34,12 @@ from custom_components.joyonway.binary_sensor import (
     JoyonwayBinarySensor,
     JoyonwayBridgeConnectivity,
 )
-from homeassistant.const import CONF_HOST
+from homeassistant.const import (
+    CONF_HOST,
+    MAJOR_VERSION,
+    MINOR_VERSION,
+    UnitOfTemperature,
+)
 from custom_components.joyonway.climate import SpaClimate
 from custom_components.joyonway.const import (
     OZONE_MODE_AUTO,
@@ -173,6 +179,12 @@ class DummyHass:
         return asyncio.create_task(coro)
 
 
+async def async_drain_tasks(ticks: int = 3) -> None:
+    """Let lightweight scheduled test tasks run without real delays."""
+    for _ in range(ticks):
+        await asyncio.sleep(0)
+
+
 @pytest.fixture
 def entry() -> SimpleNamespace:
     return SimpleNamespace(entry_id="entry_1", data={CONF_HOST: "127.0.0.1"})
@@ -303,6 +315,80 @@ def test_climate_action_mapping(entry: SimpleNamespace) -> None:
     assert heater_off.hvac_action == HVACAction.OFF
 
 
+def test_climate_uses_temperature_api_for_installed_ha_version(
+    entry: SimpleNamespace,
+) -> None:
+    climate = SpaClimate(
+        DummyCoordinator(data={"current_temperature": 29, "setpoint": 31}), entry
+    )
+
+    if (MAJOR_VERSION, MINOR_VERSION) >= (2026, 11):
+        assert climate.native_temperature_unit == UnitOfTemperature.CELSIUS
+        assert climate.native_current_temperature == 29
+        assert climate.native_target_temperature == 31
+        climate._pending_temp = 35
+        assert climate.native_target_temperature == 35.0
+    else:
+        assert climate.temperature_unit == UnitOfTemperature.CELSIUS
+        assert climate.current_temperature == 29
+        assert climate.target_temperature == 31
+        climate._pending_temp = 35
+        assert climate.target_temperature == 35.0
+
+
+@pytest.mark.parametrize(
+    ("version", "expect_native"),
+    [
+        ((2026, 10), False),
+        ((2026, 11), True),
+        ((2027, 1), True),
+    ],
+)
+def test_climate_temperature_api_version_switch(
+    entry: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    version: tuple[int, int],
+    expect_native: bool,
+) -> None:
+    """Verify both legacy (<2026.11) and native (>=2026.11) climate APIs."""
+    import homeassistant.const as ha_const
+
+    monkeypatch.setattr(ha_const, "MAJOR_VERSION", version[0])
+    monkeypatch.setattr(ha_const, "MINOR_VERSION", version[1])
+
+    climate_path = ROOT / "custom_components" / "joyonway" / "climate.py"
+    spec = importlib.util.spec_from_file_location(
+        "custom_components.joyonway._climate_version_check", climate_path
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    cls = module.SpaClimate
+    entity = cls(
+        DummyCoordinator(data={"current_temperature": 28, "setpoint": 32}), entry
+    )
+
+    if expect_native:
+        assert "_attr_native_temperature_unit" in cls.__dict__
+        assert "_attr_temperature_unit" not in cls.__dict__
+        assert "native_current_temperature" in cls.__dict__
+        assert "native_target_temperature" in cls.__dict__
+        assert "current_temperature" not in cls.__dict__
+        assert "target_temperature" not in cls.__dict__
+        assert entity.native_current_temperature == 28
+        assert entity.native_target_temperature == 32
+    else:
+        assert "_attr_temperature_unit" in cls.__dict__
+        assert "_attr_native_temperature_unit" not in cls.__dict__
+        assert "current_temperature" in cls.__dict__
+        assert "target_temperature" in cls.__dict__
+        assert "native_current_temperature" not in cls.__dict__
+        assert "native_target_temperature" not in cls.__dict__
+        assert entity.current_temperature == 28
+        assert entity.target_temperature == 32
+
+
 @pytest.mark.asyncio
 async def test_climate_rejects_unsupported_hvac_mode(entry: SimpleNamespace) -> None:
     climate = SpaClimate(DummyCoordinator(data={"status": "off"}), entry)
@@ -420,6 +506,110 @@ async def test_climate_debounced_set_temperature_sends_command(
     # pending_temp stays until broadcast confirms (optimistic behavior)
     assert climate._pending_temp == 32
     climate._cancel_pending_timeout()
+
+
+@pytest.mark.asyncio
+async def test_climate_set_temperature_with_hvac_mode_delegates_to_hvac_handler(
+    entry: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression for issue #95: set_temperature must not ignore hvac_mode."""
+    coordinator = DummyCoordinator(data={"setpoint": 30, "current_temperature": 29})
+    climate = SpaClimate(coordinator, entry)
+    climate.hass = DummyHass()
+
+    import custom_components.joyonway.climate as climate_module
+
+    monkeypatch.setattr(climate_module, "TEMP_DEBOUNCE_SECONDS", 0)
+    monkeypatch.setattr(climate, "async_write_ha_state", lambda: None)
+    climate.async_set_hvac_mode = AsyncMock()
+
+    await climate.async_set_temperature(temperature=22, hvac_mode=HVACMode.HEAT)
+    await async_drain_tasks()
+
+    climate.async_set_hvac_mode.assert_awaited_once_with(HVACMode.HEAT)
+    coordinator.async_send_command.assert_awaited_once_with(b"\xaa")
+    assert climate._pending_temp == 22
+    climate._cancel_pending_timeout()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("hvac_mode", "expected_command"),
+    [
+        (HVACMode.HEAT, CMD_HEATER_ON),
+        (HVACMode.OFF, CMD_HEATER_OFF),
+    ],
+)
+async def test_climate_set_temperature_with_hvac_mode_sends_both_commands(
+    entry: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    hvac_mode: HVACMode,
+    expected_command: bytes,
+) -> None:
+    coordinator = DummyCoordinator(
+        data={
+            "setpoint": 30,
+            "current_temperature": 29,
+            "heater_enabled": hvac_mode == HVACMode.OFF,
+        }
+    )
+    climate = SpaClimate(coordinator, entry)
+    climate.hass = DummyHass()
+
+    import custom_components.joyonway.climate as climate_module
+
+    monkeypatch.setattr(climate_module, "TEMP_DEBOUNCE_SECONDS", 0)
+    monkeypatch.setattr(climate, "async_write_ha_state", lambda: None)
+
+    await climate.async_set_temperature(temperature=22, hvac_mode=hvac_mode)
+    await async_drain_tasks()
+
+    sent = [call.args[0] for call in coordinator.async_send_command.await_args_list]
+    assert expected_command in sent
+    assert b"\xaa" in sent
+    assert climate._pending_hvac_mode == hvac_mode
+    assert climate._pending_temp == 22
+    climate._cancel_pending_hvac_timeout()
+    climate._cancel_pending_timeout()
+
+
+@pytest.mark.asyncio
+async def test_climate_set_temperature_accepts_hvac_mode_without_temperature(
+    entry: SimpleNamespace,
+) -> None:
+    coordinator = DummyCoordinator(data={"heater_enabled": False})
+    climate = SpaClimate(coordinator, entry)
+    climate.hass = DummyHass()
+    climate.async_write_ha_state = lambda: None
+
+    await climate.async_set_temperature(hvac_mode=HVACMode.HEAT)
+    await async_drain_tasks()
+
+    coordinator.async_send_command.assert_awaited_once_with(CMD_HEATER_ON)
+    assert climate._pending_hvac_mode == HVACMode.HEAT
+    assert climate._pending_temp is None
+    assert climate._debounce_task is None
+    climate._cancel_pending_hvac_timeout()
+
+
+@pytest.mark.asyncio
+async def test_climate_set_temperature_rejects_hvac_mode_in_auto_mode(
+    entry: SimpleNamespace,
+) -> None:
+    """Invalid/disallowed hvac_mode fails fast without scheduling temperature."""
+    coordinator = DummyCoordinator(
+        data={"status": "off", "setpoint": 30, "heater_mode": "auto"}
+    )
+    climate = SpaClimate(coordinator, entry)
+    climate.hass = DummyHass()
+    climate.async_write_ha_state = lambda: None
+
+    with pytest.raises(HomeAssistantError, match="Manual heating is disabled"):
+        await climate.async_set_temperature(temperature=36, hvac_mode=HVACMode.HEAT)
+
+    assert climate._pending_temp is None
+    assert climate._debounce_task is None
+    coordinator.async_send_command.assert_not_awaited()
 
 
 @pytest.mark.asyncio

@@ -6,7 +6,7 @@
 **Local Home Assistant integration for Joyonway spa controllers via an RS485-to-IP bridge.**
 
 [![HA](https://img.shields.io/badge/Home%20Assistant-2026.1.0%2B-41BDF5.svg?style=for-the-badge&logo=home-assistant&logoColor=white)](https://www.home-assistant.io)
-[![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge&logo=home-assistant&logoColor=white)](https://github.com/hacs/integration)
+[![Marketplace](https://img.shields.io/badge/Marketplace-Default-41BDF5.svg?style=for-the-badge&logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=alexbde&repository=ha-joyonway&category=integration)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge&logo=open-source-initiative&logoColor=white)](https://github.com/alexbde/ha-joyonway/blob/main/LICENSE)
 <br/>
 [![Release](https://img.shields.io/github/v/release/alexbde/ha-joyonway?style=for-the-badge&color=green&logo=github)](https://github.com/alexbde/ha-joyonway/releases)
@@ -67,16 +67,19 @@ For a detailed, step-by-step guide on how to wire the RS485 bridge and configure
 
 ## Installation
 
-### Via HACS (recommended)
+### Via Home Assistant Marketplace (recommended)
 
-1. Open **HACS** in Home Assistant
+Starting with Home Assistant 2026.11, the built-in **Marketplace** replaces HACS (no separate store installation or GitHub account required):
+
+1. Open **Settings → Marketplace** in Home Assistant (and accept the community code notice on first use)
 2. Search for **Joyonway Spa** and select it
-3. Click ⋮ (top right) → **Download**
-4. Click **Download** again in the confirmation dialog
-5. **Restart Home Assistant**
-6. Go to **Settings → Devices & Services → Add Integration → "Joyonway Spa"**
+3. Click **Install** and confirm the installation
+4. Restart Home Assistant if prompted
+5. Go to **Settings → Devices & Services → Add integration** and search for **Joyonway Spa**
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=alexbde&repository=ha-joyonway&category=integration)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=alexbde&repository=ha-joyonway&category=integration)
+
+> **ℹ️ Legacy HACS (Home Assistant 2026.1 – 2026.10):** On versions prior to 2026.11, open **HACS**, search for **Joyonway Spa**, click **⋮ → Download**, restart Home Assistant, and add the integration under **Settings → Devices & Services**. Existing HACS installations migrate to the Marketplace automatically when upgrading to 2026.11+.
 
 ### Manual
 
@@ -86,7 +89,7 @@ For a detailed, step-by-step guide on how to wire the RS485 bridge and configure
 
 ## Configuration
 
-After restart, go to **Settings → Devices & Services → Add integration** and search for **Joyonway Spa**.
+Once installed, go to **Settings → Devices & Services → Add integration** and search for **Joyonway Spa**.
 
 | Field | Value |
 |-------|-------|
