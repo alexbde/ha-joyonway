@@ -101,6 +101,9 @@ class FakeHass:
     def async_create_task(self, coro):
         return asyncio.create_task(coro)
 
+    def async_create_background_task(self, coro, name: str, eager_start: bool = True):
+        return asyncio.create_task(coro, name=name)
+
 
 class FakeEntry:
     def __init__(self):

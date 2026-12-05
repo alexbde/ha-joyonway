@@ -494,7 +494,9 @@ class JoyonwayCoordinator(DataUpdateCoordinator):
                 self._available = True
                 self._disconnect_ts = None
                 self._reconnect_delay = 1.0
-                self._reader_task = self.hass.async_create_task(self._reader_loop())
+                self._reader_task = self.hass.async_create_background_task(
+                    self._reader_loop(), "joyonway_reader_loop"
+                )
                 _LOGGER.info("RS485 bridge connected: %s:%s", self.host, self.port)
             except (OSError, asyncio.TimeoutError) as err:
                 _LOGGER.warning("RS485 bridge connection failed: %s", err)
@@ -526,7 +528,9 @@ class JoyonwayCoordinator(DataUpdateCoordinator):
         delay = self._reconnect_delay
         self._reconnect_delay = min(self._reconnect_delay * 2, 30.0)
         _LOGGER.info("Reconnecting in %.0fs", delay)
-        self._reconnect_task = self.hass.async_create_task(self._reconnect_after(delay))
+        self._reconnect_task = self.hass.async_create_background_task(
+            self._reconnect_after(delay), "joyonway_reconnect"
+        )
 
     async def _reconnect_after(self, delay: float) -> None:
         """Wait then reconnect."""

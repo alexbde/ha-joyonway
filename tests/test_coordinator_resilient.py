@@ -48,6 +48,11 @@ class FakeHass:
         self._tasks.append(task)
         return task
 
+    def async_create_background_task(self, coro, name: str, eager_start: bool = True):
+        task = asyncio.create_task(coro, name=name)
+        self._tasks.append(task)
+        return task
+
 
 class FakeEntry:
     """Minimal config entry stub."""
@@ -126,6 +131,64 @@ async def test_connect_guards_against_already_connected(coordinator):
         await coordinator._connect()
         mock_open.assert_not_called()
     coordinator._writer = None  # cleanup
+
+
+@pytest.mark.asyncio
+async def test_reader_uses_background_task_and_shutdown_cancels_it(coordinator, hass):
+    """The persistent reader is a named background task and stops on shutdown."""
+    mock_reader = AsyncMock()
+    mock_reader.read.side_effect = lambda _: asyncio.Future()
+    mock_writer = MagicMock()
+    mock_writer.transport.get_extra_info.return_value = None
+
+    with (
+        patch(
+            "asyncio.open_connection",
+            new=AsyncMock(return_value=(mock_reader, mock_writer)),
+        ),
+        patch.object(
+            hass,
+            "async_create_background_task",
+            wraps=hass.async_create_background_task,
+        ) as create_task,
+    ):
+        await coordinator._connect()
+        task = coordinator._reader_task
+
+        assert task is not None
+        assert task.get_name() == "joyonway_reader_loop"
+        create_task.assert_called_once()
+        assert create_task.call_args.args[1] == "joyonway_reader_loop"
+
+        await coordinator.async_shutdown()
+        await asyncio.sleep(0)
+
+    assert task.cancelled()
+
+
+@pytest.mark.asyncio
+async def test_reconnect_uses_background_task_and_shutdown_cancels_it(
+    coordinator, hass
+):
+    """Reconnect backoff runs as a named background task so offline bridges do not stall startup."""
+    coordinator._reconnect_delay = 100.0
+    with patch.object(
+        hass,
+        "async_create_background_task",
+        wraps=hass.async_create_background_task,
+    ) as create_task:
+        coordinator._schedule_reconnect()
+        task = coordinator._reconnect_task
+
+        assert task is not None
+        assert task.get_name() == "joyonway_reconnect"
+        create_task.assert_called_once()
+        assert create_task.call_args.args[1] == "joyonway_reconnect"
+
+        await coordinator.async_shutdown()
+        await asyncio.sleep(0)
+
+    assert task.cancelled()
 
 
 # ── Availability grace window tests ─────────────────────────────────
