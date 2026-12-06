@@ -171,9 +171,13 @@ For guidelines on setting up your development environment, running unit/simulati
 |--------------------------------------------------------------|--------------------------------------------------------------------------------------------------|
 | **[c0mpleX](https://community.home-assistant.io/u/c0mplex)** | Frame samples and community discussion                                                           |
 | **[christopheknap](https://github.com/KnapTheBuilder)**      | P23B32 HACS integration, command frame captures, frame analyzer tool                             |
+| **[felixwe710](https://github.com/felixwe710)**              | Controller board v1.6 broadcast frame (`0x06`) enabling lenient board version matching          |
 | **[Gaet78](https://community.home-assistant.io/u/gaet78)**   | P69B133 integration                                                                              |
-| **[KDy](https://community.home-assistant.io/u/kdy)**         | Baud rate discovery (oscilloscope), initial P25B85 byte map, pseudo-escape mechanism, CRC safety warning, RS485 bus sync/collision avoidance discovery |
+| **[gordontervit](https://github.com/gordontervit)**          | P25B85 board v1.5 broadcast frame (`0x05`), `0x00` heater byte offset and color light findings  |
+| **[KDy](https://community.home-assistant.io/u/kdy)**         | Baud rate discovery (oscilloscope), initial P25B85 byte map, pseudo-escape mechanism, CRC safety warning, RS485 bus sync/collision avoidance discovery, HA startup bootstrap timeout report and fix |
 | **[sergiu.balota](https://community.home-assistant.io/u/sergiu.balota)** | P20B29 broadcast signature variant (`0x06`) and heater state check fix |
+| **[svmdevelopment](https://github.com/svmdevelopment)**      | P23B32 escaped broadcast captures leading to universal full-frame unescaping                    |
+| **[tprommi](https://github.com/tprommi)**                    | P25B37 light/jets command captures, background reader/reconnect tasks, `hvac_mode` support in `climate.set_temperature`, native climate temperature API migration |
 | **[Yannickt26](https://community.home-assistant.io/u/yannickt26)** | Initial P20B29 control script and schedule unescaping analysis |
 
 ## Disclaimer
