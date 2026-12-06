@@ -7,12 +7,48 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   draft-release:
     runs-on: ubuntu-latest
     if: "!startsWith(github.event.head_commit.message, 'chore: Release')"
     steps:
+      - name: Ensure merged PR is labeled
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              commit_sha: context.sha,
+            });
+            const rules = [
+              { label: 'breaking', regex: /^(feat|fix|chore|refactor)(\(.+\))?!:/i },
+              { label: 'feature', regex: /^feat(\(.+\))?:/i },
+              { label: 'fix', regex: /^fix(\(.+\))?:/i },
+              { label: 'chore', regex: /^chore(\(.+\))?:/i },
+              { label: 'refactoring', regex: /^refactor(\(.+\))?:/i },
+              { label: 'test', regex: /^test(\(.+\))?:/i },
+              { label: 'documentation', regex: /^docs(\(.+\))?:/i },
+            ];
+            for (const pr of prs) {
+              if (pr.base.ref !== 'main') continue;
+              const existing = new Set(pr.labels.map((l) => l.name));
+              const matched = rules
+                .filter((r) => r.regex.test(pr.title) && !existing.has(r.label))
+                .map((r) => r.label);
+              if (matched.length > 0) {
+                await github.rest.issues.addLabels({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: pr.number,
+                  labels: matched,
+                });
+                console.log(`Added labels [${matched.join(', ')}] to PR #${pr.number}`);
+              }
+            }
+
       - name: Run Release Drafter
         uses: release-drafter/release-drafter@v7
         env:

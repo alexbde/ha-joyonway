@@ -3,30 +3,100 @@ name: Auto Reply
 on:
   issues:
     types: [opened]
-  pull_request_target:
-    types: [opened]
+  workflow_run:
+    workflows: ["Hassfest"]
+    types: [requested, completed]
 
 permissions:
+  contents: read
   issues: write
   pull-requests: write
 
 jobs:
   reply:
+    if: >
+      github.event_name == 'issues' ||
+      (
+        github.event_name == 'workflow_run' &&
+        github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.actor.login != github.repository_owner &&
+        !endsWith(github.event.workflow_run.actor.login, '[bot]')
+      )
     runs-on: ubuntu-latest
     steps:
       - name: Send acknowledgment reply
         uses: actions/github-script@v9
         with:
           script: |
-            const sender = context.payload.sender;
-            if (sender.login === context.repo.owner || sender.type === 'Bot' || sender.login.endsWith('[bot]')) {
-              console.log(`Skipping auto-reply for ${sender.login}`);
+            const isIssue = context.eventName === 'issues';
+            let issueNumber;
+            let author;
+            let authorType;
+
+            if (isIssue) {
+              issueNumber = context.payload.issue.number;
+              author = context.payload.issue.user.login;
+              authorType = context.payload.issue.user.type;
+            } else {
+              const wfRun = context.payload.workflow_run;
+              const headOwner = wfRun.head_repository?.owner?.login;
+              const headBranch = wfRun.head_branch;
+              let pr = null;
+
+              if (headOwner && headBranch) {
+                const { data: matching } = await github.rest.pulls.list({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  state: 'open',
+                  head: `${headOwner}:${headBranch}`,
+                });
+                pr = matching[0] || null;
+              }
+
+              if (!pr) {
+                const { data: openPrs } = await github.rest.pulls.list({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  state: 'open',
+                  per_page: 30,
+                });
+                pr = openPrs.find((p) => p.head.sha === wfRun.head_sha) || null;
+              }
+
+              if (!pr) {
+                console.log(`No open PR found for workflow_run ${wfRun.id}`);
+                return;
+              }
+
+              issueNumber = pr.number;
+              author = pr.user.login;
+              authorType = pr.user.type;
+            }
+
+            if (
+              author === context.repo.owner ||
+              authorType === 'Bot' ||
+              author.endsWith('[bot]')
+            ) {
+              console.log(`Skipping auto-reply for ${author}`);
               return;
             }
 
-            const isIssue = Boolean(context.payload.issue);
-            const issueNumber = context.payload.issue?.number || context.payload.pull_request?.number;
-            const author = context.payload.issue?.user?.login || context.payload.pull_request?.user?.login;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              per_page: 100,
+            });
+            const alreadyReplied = comments.some(
+              (c) =>
+                (c.user?.login === 'github-actions[bot]' || c.user?.type === 'Bot') &&
+                c.body?.includes('This project is maintained in spare time')
+            );
+            if (alreadyReplied) {
+              console.log(`Already replied to #${issueNumber}, skipping`);
+              return;
+            }
 
             let body = isIssue
               ? `Hi @${author}, thank you for reaching out! 👋\n\n`
