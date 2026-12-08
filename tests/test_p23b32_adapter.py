@@ -120,6 +120,18 @@ def test_preheat_circulation_status(
     modified[17] = 0x80  # MASK_HEATING_CYCLE
     result = adapter.parse_status(bytes(modified))
     assert result["status"] == "circulation"
+    assert result["heater_enabled"] is True
+
+
+def test_circulation_cycle_with_heater_off_keeps_heater_disabled(
+    adapter: P23B32Adapter, logical_frame: bytes
+) -> None:
+    modified = bytearray(logical_frame)
+    modified[14] = 0x40  # HEATER_OFF
+    modified[17] = 0x80  # MASK_HEATING_CYCLE
+    result = adapter.parse_status(bytes(modified))
+    assert result["status"] == "circulation"
+    assert result["heater_enabled"] is False
 
 
 def test_entity_descriptions(adapter: P23B32Adapter) -> None:
