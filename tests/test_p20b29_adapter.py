@@ -201,6 +201,17 @@ def test_parse_status_heater_states(
     assert res["heater_enabled"] is True
     assert res["blower"] is False
 
+    # 6. Idle/off heater (0x20) during circulation cycle (byte 17 bit 0x80):
+    # Status shows circulation, while heater_enabled stays False.
+    frame_pump_only = bytearray(base_frame)
+    frame_pump_only[14] = 0x20
+    frame_pump_only[17] |= 0x80
+    res = adapter.parse_status(bytes(frame_pump_only))
+    assert res is not None
+    assert res["status"] == "circulation"
+    assert res["heater_active"] is False
+    assert res["heater_enabled"] is False
+
 
 def test_parse_rejects_wrong_signature(
     adapter: P20B29Adapter, logical_frame: bytes
