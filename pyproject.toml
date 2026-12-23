@@ -13,6 +13,8 @@ test = [
   "pytest>=8.3",
   "pytest-homeassistant-custom-component>=0.13",
   "homeassistant>=2026.1.0",
+  # habluetooth 10 removed util.recover_adapter, which HA test fixtures still patch
+  "habluetooth<10",
 ]
 
 [tool.setuptools]
