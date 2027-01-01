@@ -162,23 +162,40 @@ def test_parse_rejects_wrong_signature(
 
 
 @pytest.mark.parametrize(
-    ("heater_byte", "state", "active", "ozone", "heater_enabled"),
+    ("heater_byte", "state", "active", "ozone", "heater_enabled", "blower"),
     [
-        (0x00, "off", False, False, False),
-        (0x01, "ozone", False, True, False),
-        (0x10, "standby", False, False, True),
-        (0x11, "circulation", False, False, True),
-        (0x14, "heating", True, False, True),
-        (0x15, "heating", True, False, True),
-        (HEATER_OFF, "off", False, False, False),
-        (HEATER_OZONE, "ozone", False, True, False),
-        (HEATER_STANDBY, "standby", False, False, True),
-        (0x51, "circulation", False, False, True),
-        (0x54, "heating", True, False, True),
-        (HEATER_HEATING, "heating", True, False, True),
-        (0x81, "ozone", False, True, False),
-        (0xC1, "ozone", False, True, False),
-        (0x99, "unknown", False, False, False),
+        (0x00, "off", False, False, False, False),
+        (0x01, "ozone", False, True, False, False),
+        (0x10, "standby", False, False, True, False),
+        (0x11, "circulation", False, False, True, False),
+        (0x14, "heating", True, False, True, False),
+        (0x15, "heating", True, False, True, False),
+        (HEATER_OFF, "off", False, False, False, False),
+        (HEATER_OZONE, "ozone", False, True, False, False),
+        (HEATER_STANDBY, "standby", False, False, True, False),
+        (0x51, "circulation", False, False, True, False),
+        (0x54, "heating", True, False, True, False),
+        (HEATER_HEATING, "heating", True, False, True, False),
+        (0x81, "ozone", False, True, False, False),
+        (0x90, "standby", False, True, True, False),
+        (0x91, "circulation", False, True, True, False),
+        (0x94, "heating", True, True, True, False),
+        (0x95, "heating", True, True, True, False),
+        (0x98, "standby", False, True, True, True),
+        (0x99, "circulation", False, True, True, True),
+        (0x9C, "heating", True, True, True, True),
+        (0x9D, "heating", True, True, True, True),
+        (0xC1, "ozone", False, True, False, False),
+        (0xD0, "standby", False, True, True, False),
+        (0xD1, "circulation", False, True, True, False),
+        (0xD4, "heating", True, True, True, False),
+        (0xD5, "heating", True, True, True, False),
+        (0xD8, "standby", False, True, True, True),
+        (0xD9, "circulation", False, True, True, True),
+        (0xDC, "heating", True, True, True, True),
+        (0xDD, "heating", True, True, True, True),
+        (0x7F, "unknown", False, False, False, True),
+        (0xFF, "unknown", False, False, False, True),
     ],
 )
 def test_heater_state_mapping(
@@ -189,6 +206,7 @@ def test_heater_state_mapping(
     active: bool,
     ozone: bool,
     heater_enabled: bool,
+    blower: bool,
 ) -> None:
     modified = bytearray(logical_frame)
     modified[IDX_HEATER_STATE] = heater_byte
@@ -197,6 +215,7 @@ def test_heater_state_mapping(
     assert result["heater_active"] is active
     assert result["ozone_active"] is ozone
     assert result["heater_enabled"] is heater_enabled
+    assert result["blower"] is blower
 
 
 def test_standby_status_when_pump_off(

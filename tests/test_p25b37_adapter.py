@@ -126,16 +126,30 @@ def test_p25b37_parse_status_blower_present(
 
 
 @pytest.mark.parametrize(
-    ("heater_byte", "state", "active", "ozone", "heater_enabled"),
+    ("heater_byte", "state", "active", "ozone", "heater_enabled", "blower"),
     [
-        (0x00, "off", False, False, False),
-        (0x10, "standby", False, False, True),
-        (0x11, "circulation", False, False, True),
-        (0x14, "heating", True, False, True),
-        (0x15, "heating", True, False, True),
-        (0x01, "ozone", False, True, False),
-        (0x81, "ozone", False, True, False),
-        (0x99, "unknown", False, False, False),
+        (0x00, "off", False, False, False, False),
+        (0x10, "standby", False, False, True, False),
+        (0x11, "circulation", False, False, True, False),
+        (0x14, "heating", True, False, True, False),
+        (0x15, "heating", True, False, True, False),
+        (0x01, "ozone", False, True, False, False),
+        (0x81, "ozone", False, True, False, False),
+        (0x90, "standby", False, True, True, False),
+        (0x91, "circulation", False, True, True, False),
+        (0x94, "heating", True, True, True, False),
+        (0x95, "heating", True, True, True, False),
+        (0x98, "standby", False, True, True, True),
+        (0x99, "circulation", False, True, True, True),
+        (0x9C, "heating", True, True, True, True),
+        (0x9D, "heating", True, True, True, True),
+        (0xD0, "standby", False, True, True, False),
+        (0xD1, "circulation", False, True, True, False),
+        (0xD4, "heating", True, True, True, False),
+        (0xD5, "heating", True, True, True, False),
+        (0xDD, "heating", True, True, True, True),
+        (0x7F, "unknown", False, False, False, True),
+        (0xFF, "unknown", False, False, False, True),
     ],
 )
 def test_p25b37_heater_state_mapping(
@@ -146,6 +160,7 @@ def test_p25b37_heater_state_mapping(
     active: bool,
     ozone: bool,
     heater_enabled: bool,
+    blower: bool,
 ) -> None:
     modified = bytearray(logical_frame)
     modified[IDX_HEATER_STATE] = heater_byte
@@ -154,6 +169,7 @@ def test_p25b37_heater_state_mapping(
     assert result["heater_active"] is active
     assert result["ozone_active"] is ozone
     assert result["heater_enabled"] is heater_enabled
+    assert result["blower"] is blower
 
 
 def test_p25b37_circulation_cycle_with_heater_off_keeps_heater_disabled(

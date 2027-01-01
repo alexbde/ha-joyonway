@@ -102,7 +102,15 @@ class P25BaseAdapter(JoyonwayBaseAdapter):
         0x54: "heating",
         0x55: "heating",
         0x81: "ozone",
+        0x90: "standby",
+        0x91: "circulation",
+        0x94: "heating",
+        0x95: "heating",
         0xC1: "ozone",
+        0xD0: "standby",
+        0xD1: "circulation",
+        0xD4: "heating",
+        0xD5: "heating",
     }
 
     _cmd_prefix_byte = 0x20
