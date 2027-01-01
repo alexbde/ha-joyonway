@@ -58,6 +58,8 @@ async def async_setup_entry(
 class _SpaTargetStateSwitch(JoyonwayCoordinatorEntity, SwitchEntity):
     """Base class for target-state switches with optimistic UI via intent queue."""
 
+    _pending_timeout_seconds: float = OPTIMISTIC_TIMEOUT_SECONDS
+
     def __init__(
         self,
         coordinator: JoyonwayCoordinator,
