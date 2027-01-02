@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from dataclasses import dataclass
 import logging
 from typing import Any
@@ -99,6 +100,7 @@ class DetectionResult:
     """Outcome of probing the bridge for a broadcast frame."""
 
     connected: bool
+    no_data: bool = False
     model: str | None = None
     unsupported_model: str | None = None
     board_version: str | None = None
@@ -110,7 +112,11 @@ async def _detect_model(host: str, port: int, timeout: float = 5.0) -> Detection
         reader, writer = await asyncio.wait_for(
             asyncio.open_connection(host, port), timeout=timeout
         )
+    except (OSError, asyncio.TimeoutError) as err:
+        _LOGGER.debug("Connection test and detect %s:%s failed: %s", host, port, err)
+        return DetectionResult(connected=False)
 
+    try:
         # Read stream until we find a full broadcast frame
         buf = bytearray()
         end_time = asyncio.get_running_loop().time() + timeout
@@ -160,16 +166,27 @@ async def _detect_model(host: str, port: int, timeout: float = 5.0) -> Detection
                             port,
                             raw_frame.hex(),
                         )
-                writer.close()
-                await writer.wait_closed()
                 return result
 
-        writer.close()
-        await writer.wait_closed()
-        return DetectionResult(connected=False)
+        _LOGGER.debug(
+            "Connected to bridge %s:%s, but received no RS485 broadcast frame (%d bytes read)",
+            host,
+            port,
+            len(buf),
+        )
+        return DetectionResult(connected=True, no_data=True)
     except (OSError, asyncio.TimeoutError) as err:
-        _LOGGER.debug("Connection test and detect %s:%s failed: %s", host, port, err)
-        return DetectionResult(connected=False)
+        _LOGGER.debug(
+            "Connected to bridge %s:%s, but RS485 read timed out or failed: %s",
+            host,
+            port,
+            err,
+        )
+        return DetectionResult(connected=True, no_data=True)
+    finally:
+        writer.close()
+        with contextlib.suppress(OSError):
+            await writer.wait_closed()
 
 
 class JoyonwayConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -206,7 +223,13 @@ class JoyonwayConfigFlow(ConfigFlow, domain=DOMAIN):
                         "issues_url": "https://github.com/alexbde/ha-joyonway/issues",
                     },
                 )
-            if detection.connected:
+            if not detection.connected:
+                await self.async_set_unique_id(None)
+                errors["base"] = "cannot_connect"
+            elif detection.no_data:
+                await self.async_set_unique_id(None)
+                errors["base"] = "no_rs485_data"
+            else:
                 self._host = host
                 self._port = port
                 if detection.model in ADAPTERS:
@@ -214,7 +237,6 @@ class JoyonwayConfigFlow(ConfigFlow, domain=DOMAIN):
                     return await self.async_step_model_confirm()
                 self._detected_model = None
                 return await self.async_step_model_confirm_manual()
-            errors["base"] = "cannot_connect"
 
         return self.async_show_form(
             step_id="user",

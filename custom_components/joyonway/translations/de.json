@@ -32,10 +32,12 @@
       }
     },
     "error": {
-      "cannot_connect": "Verbindung zur RS485-Brücke nicht möglich. Überprüfen Sie IP, Port und ob die Brücke eingeschaltet ist. Stellen Sie sicher, dass kein anderer Client (Telefon-App, andere Integration) verbunden ist."
+      "cannot_connect": "Verbindung zur RS485-Brücke nicht möglich. Überprüfen Sie IP, Port und ob die Brücke eingeschaltet ist. Stellen Sie sicher, dass kein anderer Client (Telefon-App, andere Integration) verbunden ist.",
+      "no_rs485_data": "TCP-Verbindung zur RS485-Brücke hergestellt, aber keine RS485-Broadcast-Daten von der Whirlpool-Steuerung empfangen. Überprüfen Sie die serielle A/B-Verkabelung, die UART-Einstellungen der Brücke (38400 8N1) und ob Ihre Steuerung einen aktiven RS485-Anschluss besitzt."
     },
     "abort": {
       "already_configured": "Diese Brücke ist bereits konfiguriert.",
+      "already_in_progress": "Die Einrichtung für diese Brücke läuft bereits.",
       "reconfigure_successful": "Modell erfolgreich aktualisiert.",
       "unsupported_board_version": "⚠️ Nicht unterstützte Platinen-Version **{version}**.\n\nIhre **{model}**-Steuerung wurde erkannt, und Verkabelung, Brücke und Baudrate funktionieren einwandfrei — diese Platinen-Version wurde jedoch nie verifiziert, sodass ihr Datenlayout unbekannt ist und das Auslesen unsicher sein könnte.\n\nBitte [eröffnen Sie ein GitHub-Issue]({issues_url}) mit Ihrer Platinen- und Panel-Version (Touchpad: **Menu** > **Set** > **About**), damit Unterstützung ergänzt werden kann. Der Rohdaten-Frame wurde in das Home-Assistant-Protokoll geschrieben."
     }

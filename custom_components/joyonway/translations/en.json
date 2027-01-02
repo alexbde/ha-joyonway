@@ -32,10 +32,12 @@
       }
     },
     "error": {
-      "cannot_connect": "Cannot connect to the RS485 bridge. Check IP, port and that the bridge is powered on. Make sure no other client (phone app, other integration) is connected."
+      "cannot_connect": "Cannot connect to the RS485 bridge. Check IP, port and that the bridge is powered on. Make sure no other client (phone app, other integration) is connected.",
+      "no_rs485_data": "Connected to the RS485 bridge over TCP, but received no RS485 broadcast data from the spa controller. Check A/B serial wiring, bridge UART settings (38400 8N1), and that your controller has an active RS485 port."
     },
     "abort": {
       "already_configured": "This bridge is already configured.",
+      "already_in_progress": "Configuration for this bridge is already in progress.",
       "reconfigure_successful": "Model updated successfully.",
       "unsupported_board_version": "⚠️ Unsupported controller board version **{version}**.\n\nYour **{model}** controller was recognised and your wiring, bridge and baud rate are all working correctly — but this board version has never been verified, so its data layout is unknown and reading it could be unsafe.\n\nPlease [open a GitHub issue]({issues_url}) with your board and panel version (touchpad: **Menu** > **Set** > **About**) so support can be added. The raw frame has been written to the Home Assistant log."
     }

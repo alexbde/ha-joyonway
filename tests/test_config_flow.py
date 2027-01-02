@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 from pathlib import Path
 import sys
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -73,7 +75,28 @@ async def test_detect_model_empty_stream() -> None:
         "asyncio.open_connection", return_value=(mock_reader, mock_writer)
     ) as mock_open:
         result = await _detect_model("127.0.0.1", 8899)
-        assert result.connected is False
+        assert result.connected is True
+        assert result.no_data is True
+        mock_open.assert_called_once_with("127.0.0.1", 8899)
+        mock_writer.close.assert_called_once()
+        mock_writer.wait_closed.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_detect_model_read_timeout_closes_writer() -> None:
+    """Test TCP socket is closed cleanly when RS485 read times out."""
+    mock_reader = MagicMock()
+    mock_reader.read = AsyncMock(side_effect=asyncio.TimeoutError)
+    mock_writer = MagicMock()
+    mock_writer.close = MagicMock()
+    mock_writer.wait_closed = AsyncMock(side_effect=OSError("closed"))
+
+    with patch(
+        "asyncio.open_connection", return_value=(mock_reader, mock_writer)
+    ) as mock_open:
+        result = await _detect_model("127.0.0.1", 8899)
+        assert result.connected is True
+        assert result.no_data is True
         mock_open.assert_called_once_with("127.0.0.1", 8899)
         mock_writer.close.assert_called_once()
         mock_writer.wait_closed.assert_awaited_once()
@@ -154,6 +177,39 @@ async def test_config_flow_user_step_cannot_connect() -> None:
         assert result["type"] == "form"
         assert result["step_id"] == "user"
         assert result["errors"] == {"base": "cannot_connect"}
+        assert [c.args[0] for c in flow.async_set_unique_id.await_args_list] == [
+            "127.0.0.1:8899",
+            None,
+        ]
+
+
+@pytest.mark.asyncio
+async def test_config_flow_user_step_no_rs485_data() -> None:
+    """Test config flow step user reports no_rs485_data and clears unique_id on silent bus."""
+    flow = JoyonwayConfigFlow()
+    flow.hass = MagicMock()
+
+    flow.async_set_unique_id = AsyncMock()
+    flow._abort_if_unique_id_configured = MagicMock()
+
+    user_input = {
+        CONF_HOST: "127.0.0.1",
+        CONF_PORT: 8899,
+    }
+
+    with patch(
+        "custom_components.joyonway.config_flow._detect_model",
+        return_value=DetectionResult(connected=True, no_data=True),
+    ):
+        result = await flow.async_step_user(user_input)
+
+        assert result["type"] == "form"
+        assert result["step_id"] == "user"
+        assert result["errors"] == {"base": "no_rs485_data"}
+        assert [c.args[0] for c in flow.async_set_unique_id.await_args_list] == [
+            "127.0.0.1:8899",
+            None,
+        ]
 
 
 @pytest.mark.asyncio
@@ -311,3 +367,31 @@ async def test_reconfigure_flow_updates_model() -> None:
         mock_entry,
         data_updates={CONF_MODEL: "P25B85"},
     )
+
+
+def _collect_key_paths(obj: dict, prefix: str = "") -> set[str]:
+    paths: set[str] = set()
+    for key, value in obj.items():
+        path = f"{prefix}.{key}" if prefix else key
+        if isinstance(value, dict):
+            paths |= _collect_key_paths(value, path)
+        else:
+            paths.add(path)
+    return paths
+
+
+def test_translations_match_strings_json() -> None:
+    """Ensure all locale translation files match strings.json keys (including abort/error keys)."""
+    comp_dir = ROOT / "custom_components" / "joyonway"
+    strings = json.loads((comp_dir / "strings.json").read_text(encoding="utf-8"))
+    expected_keys = _collect_key_paths(strings)
+
+    assert "config.abort.already_in_progress" in expected_keys
+    assert "config.error.no_rs485_data" in expected_keys
+
+    for locale in ("en", "de", "fr", "pl"):
+        locale_path = comp_dir / "translations" / f"{locale}.json"
+        locale_data = json.loads(locale_path.read_text(encoding="utf-8"))
+        assert _collect_key_paths(locale_data) == expected_keys, (
+            f"Translation keys mismatch in {locale}.json"
+        )
