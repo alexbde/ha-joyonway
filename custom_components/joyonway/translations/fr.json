@@ -32,10 +32,12 @@
       }
     },
     "error": {
-      "cannot_connect": "Impossible de se connecter au pont RS485. Vérifiez l'IP, le port et que le pont est allumé. Assurez-vous qu'aucun autre client (app téléphone, autre intégration) n'est connecté."
+      "cannot_connect": "Impossible de se connecter au pont RS485. Vérifiez l'IP, le port et que le pont est allumé. Assurez-vous qu'aucun autre client (app téléphone, autre intégration) n'est connecté.",
+      "no_rs485_data": "Connecté au pont RS485 via TCP, mais aucune donnée de diffusion RS485 n'a été reçue du contrôleur du spa. Vérifiez le câblage série A/B, les paramètres UART du pont (38400 8N1) et que votre contrôleur dispose d'un port RS485 actif."
     },
     "abort": {
       "already_configured": "Ce pont est déjà configuré.",
+      "already_in_progress": "La configuration de ce pont est déjà en cours.",
       "reconfigure_successful": "Modèle mis à jour avec succès.",
       "unsupported_board_version": "⚠️ Version de carte contrôleur non prise en charge : **{version}**.\n\nVotre contrôleur **{model}** a été reconnu et votre câblage, votre pont et votre débit en bauds fonctionnent correctement — mais cette version de carte n'a jamais été vérifiée, sa structure de données est donc inconnue et sa lecture pourrait ne pas être fiable.\n\nVeuillez [ouvrir un ticket GitHub]({issues_url}) en indiquant vos versions de carte et de panneau (écran tactile : **Menu** > **Set** > **About**) afin que la prise en charge puisse être ajoutée. La trame brute a été écrite dans le journal de Home Assistant."
     }

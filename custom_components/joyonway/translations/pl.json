@@ -32,10 +32,12 @@
       }
     },
     "error": {
-      "cannot_connect": "Nie można połączyć się z mostkiem RS485. Sprawdź adres IP, port i czy mostek jest włączony. Upewnij się, że żaden inny klient (aplikacja na telefon, inna integracja) nie jest połączony."
+      "cannot_connect": "Nie można połączyć się z mostkiem RS485. Sprawdź adres IP, port i czy mostek jest włączony. Upewnij się, że żaden inny klient (aplikacja na telefon, inna integracja) nie jest połączony.",
+      "no_rs485_data": "Połączono z mostkiem RS485 przez TCP, ale nie odebrano żadnych ramek rozgłoszeniowych RS485 ze sterownika spa. Sprawdź okablowanie szeregowe A/B, ustawienia UART mostka (38400 8N1) oraz czy Twój sterownik posiada aktywny port RS485."
     },
     "abort": {
       "already_configured": "Ten mostek jest już skonfigurowany.",
+      "already_in_progress": "Konfiguracja tego mostka jest już w toku.",
       "reconfigure_successful": "Model zaktualizowany pomyślnie.",
       "unsupported_board_version": "⚠️ Nieobsługiwana wersja płyty sterownika **{version}**.\n\nTwój sterownik **{model}** został rozpoznany, a okablowanie, mostek i prędkość transmisji działają prawidłowo — ale ta wersja płyty nigdy nie została zweryfikowana, więc układ jej danych jest nieznany, a odczyt może być niebezpieczny.\n\n[Zgłoś problem na GitHubie]({issues_url}), podając wersję płyty i panelu (panel dotykowy: **Menu** > **Set** > **About**), aby można było dodać obsługę. Surowa ramka została zapisana w dzienniku Home Assistant."
     }
