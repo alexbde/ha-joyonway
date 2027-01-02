@@ -112,6 +112,50 @@ def test_parse_rejects_too_short_frame(adapter: P23B32Adapter) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("heater_byte", "state", "active", "ozone", "heater_enabled", "blower"),
+    [
+        (0x40, "off", False, False, False, False),
+        (0x41, "ozone", False, True, False, False),
+        (0x50, "standby", False, False, True, False),
+        (0x51, "circulation", False, False, True, False),
+        (0x54, "heating", True, False, True, False),
+        (0x55, "heating", True, False, True, False),
+        (0xC1, "ozone", False, True, False, False),
+        (0xD0, "standby", False, True, True, False),
+        (0xD1, "circulation", False, True, True, False),
+        (0xD4, "heating", True, True, True, False),
+        (0xD5, "heating", True, True, True, False),
+        (0xD8, "standby", False, True, True, True),
+        (0xD9, "circulation", False, True, True, True),
+        (0xDC, "heating", True, True, True, True),
+        (0xDD, "heating", True, True, True, True),
+        (0x7F, "unknown", False, False, False, True),
+        (0xFF, "unknown", False, False, False, True),
+    ],
+)
+def test_heater_state_mapping(
+    adapter: P23B32Adapter,
+    logical_frame: bytes,
+    heater_byte: int,
+    state: str,
+    active: bool,
+    ozone: bool,
+    heater_enabled: bool,
+    blower: bool,
+) -> None:
+    modified = bytearray(logical_frame)
+    modified[17] &= ~0x80
+    modified[14] = heater_byte
+    result = adapter.parse_status(bytes(modified))
+    assert result is not None
+    assert result["status"] == state
+    assert result["heater_active"] is active
+    assert result["ozone_active"] is ozone
+    assert result["heater_enabled"] is heater_enabled
+    assert result["blower"] is blower
+
+
 def test_preheat_circulation_status(
     adapter: P23B32Adapter, logical_frame: bytes
 ) -> None:
@@ -121,6 +165,15 @@ def test_preheat_circulation_status(
     result = adapter.parse_status(bytes(modified))
     assert result["status"] == "circulation"
     assert result["heater_enabled"] is True
+    assert result["ozone_active"] is False
+
+    modified_ozone = bytearray(logical_frame)
+    modified_ozone[14] = 0xD0  # HEATER_STANDBY_OZONE
+    modified_ozone[17] = 0x80  # MASK_HEATING_CYCLE
+    result_ozone = adapter.parse_status(bytes(modified_ozone))
+    assert result_ozone["status"] == "circulation"
+    assert result_ozone["heater_enabled"] is True
+    assert result_ozone["ozone_active"] is True
 
 
 def test_circulation_cycle_with_heater_off_keeps_heater_disabled(

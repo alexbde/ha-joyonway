@@ -250,6 +250,7 @@ MASK_SLOT_HOUR = 0x3F
 
 MASK_HEATING_CYCLE = 0x80
 MASK_ACTIVITY = 0x20
+MASK_HEATER_OZONE_MANUAL = 0x80
 MASK_HEATER_BLOWER = 0x08
 
 SCHED_FLAGS_STATE_TABLE: dict[tuple[bool, bool], int] = {
@@ -414,7 +415,13 @@ class JoyonwayBaseAdapter:
             "heater_enabled": heater_status in ("standby", "circulation", "heating"),
             "status": status,
             "heater_byte": heater_byte,
-            "ozone_active": heater_status == "ozone",
+            "ozone_active": (
+                heater_status == "ozone"
+                or (
+                    heater_status != "unknown"
+                    and bool(heater_base & MASK_HEATER_OZONE_MANUAL)
+                )
+            ),
             "blower": bool(heater_byte & MASK_HEATER_BLOWER),
             "heater_byte_raw": heater_byte,
             "jets_byte_raw": jet_byte,
