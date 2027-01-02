@@ -32,7 +32,9 @@ from custom_components.joyonway.const import (
 )
 from custom_components.joyonway.coordinator import (
     IntentBuildError,
+    IntentQueue,
     JoyonwayCoordinator,
+    _PendingGroup,
 )
 
 
@@ -82,6 +84,23 @@ def coordinator(hass, entry):
     coord = JoyonwayCoordinator(hass, "127.0.0.1", 8899, "P25B85", entry)
     coord._sync_timeout = 0.0
     return coord
+
+
+@pytest.mark.asyncio
+async def test_heater_intent_does_not_retry_before_status_broadcast(coordinator):
+    """A successful heater write is not resent while the status lags behind."""
+    coordinator.data = {"heater_enabled": False}
+    coordinator.async_send_command = AsyncMock(return_value=True)
+    queue = IntentQueue(coordinator)
+    group = _PendingGroup(
+        overrides={"heater_enabled": True},
+        build_fn=lambda overrides, data: b"heater-on",
+        wait_for_confirmation=False,
+    )
+
+    await queue._process_group("heater", group)
+
+    coordinator.async_send_command.assert_awaited_once_with(b"heater-on")
 
 
 # ── Shutdown / race condition tests ──────────────────────────────────
@@ -475,7 +494,15 @@ class _DummyIntentQueue:
     def __init__(self, coordinator):
         self._coordinator = coordinator
 
-    def submit(self, group, overrides, build_fn, on_failure=None):
+    def submit(
+        self,
+        group,
+        overrides,
+        build_fn,
+        on_failure=None,
+        verify_fn=None,
+        wait_for_confirmation=True,
+    ):
         frame = build_fn(overrides, self._coordinator.data)
         if frame is not None:
             asyncio.ensure_future(self._coordinator.async_send_command(frame))
@@ -493,18 +520,28 @@ def _mock_is_heater_enabled(data: dict | None) -> bool | None:
 
 
 @pytest.mark.asyncio
-async def test_optimistic_timeout_clears_pending_state():
-    """Pending state auto-clears after timeout."""
-    from custom_components.joyonway.switch import SpaHeaterSwitch
+@pytest.mark.parametrize("kind", ["heater", "blower"])
+async def test_optimistic_timeout_clears_pending_state(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pending state auto-clears with heater-specific and default timeouts."""
+    from custom_components.joyonway.const import (
+        HEATER_CONFIRMATION_TIMEOUT_SECONDS,
+        OPTIMISTIC_TIMEOUT_SECONDS,
+    )
+    from custom_components.joyonway.switch import SpaBlowerSwitch, SpaHeaterSwitch
 
     class QuickCoordinator:
-        data = {"status": "off"}
+        def __init__(self) -> None:
+            self.data = {"status": "off", "blower": False}
+
         adapter = type(
             "A",
             (),
             {
                 "build_heater_command": staticmethod(lambda on: b"\x01"),
                 "is_heater_enabled": staticmethod(_mock_is_heater_enabled),
+                "build_blower_command": staticmethod(lambda on: b"\x02"),
             },
         )()
 
@@ -517,25 +554,33 @@ async def test_optimistic_timeout_clears_pending_state():
     coordinator = QuickCoordinator()
     coordinator.intent_queue = _DummyIntentQueue(coordinator)
     entry = SimpleNamespace(entry_id="e1", data={CONF_HOST: "127.0.0.1"})
-    heater = SpaHeaterSwitch(coordinator, entry)
-    heater.hass = FakeHass()
-    heater.async_write_ha_state = MagicMock()
+    switch: SpaHeaterSwitch | SpaBlowerSwitch
+    if kind == "heater":
+        switch = SpaHeaterSwitch(coordinator, entry)
+        expected_timeout = HEATER_CONFIRMATION_TIMEOUT_SECONDS
+    else:
+        switch = SpaBlowerSwitch(coordinator, entry)
+        expected_timeout = OPTIMISTIC_TIMEOUT_SECONDS
+    switch.hass = FakeHass()
+    switch.async_write_ha_state = MagicMock()
 
-    # Monkeypatch timeout to be very short
-    import custom_components.joyonway.switch as switch_mod
-
-    original = switch_mod.OPTIMISTIC_TIMEOUT_SECONDS
-    switch_mod.OPTIMISTIC_TIMEOUT_SECONDS = 0.05
+    assert switch._pending_timeout_seconds == expected_timeout
+    monkeypatch.setattr(switch, "_pending_timeout_seconds", 0.05)
 
     try:
-        await heater.async_turn_on()
-        assert heater._pending_state is True
+        await switch.async_turn_on()
+        assert switch._pending_state is True
+        pending_task = switch._pending_task
+        assert pending_task is not None
 
-        # Wait for timeout to fire
-        await asyncio.sleep(0.1)
-        assert heater._pending_state is None
+        # No confirming broadcast: wait for the real timeout task to finish.
+        await asyncio.wait_for(pending_task, timeout=1.0)
+        assert switch._pending_state is None
+        assert switch._pending_task is None
+        assert switch.is_on is False
     finally:
-        switch_mod.OPTIMISTIC_TIMEOUT_SECONDS = original
+        switch._cancel_pending_timeout()
+        await asyncio.sleep(0)
 
 
 @pytest.mark.asyncio
@@ -567,10 +612,8 @@ async def test_optimistic_timeout_canceled_on_coordinator_update():
     heater.hass = FakeHass()
     heater.async_write_ha_state = MagicMock()
 
-    import custom_components.joyonway.switch as switch_mod
-
-    original = switch_mod.OPTIMISTIC_TIMEOUT_SECONDS
-    switch_mod.OPTIMISTIC_TIMEOUT_SECONDS = 5.0  # long timeout
+    original = heater._pending_timeout_seconds
+    heater._pending_timeout_seconds = 5.0  # long timeout
 
     try:
         await heater.async_turn_on()
@@ -588,7 +631,7 @@ async def test_optimistic_timeout_canceled_on_coordinator_update():
         assert heater._pending_state is None
         assert heater._pending_task is None
     finally:
-        switch_mod.OPTIMISTIC_TIMEOUT_SECONDS = original
+        heater._pending_timeout_seconds = original
 
 
 @pytest.mark.asyncio
@@ -620,10 +663,8 @@ async def test_pending_timeout_canceled_on_entity_removal():
     heater.hass = FakeHass()
     heater.async_write_ha_state = MagicMock()
 
-    import custom_components.joyonway.switch as switch_mod
-
-    original = switch_mod.OPTIMISTIC_TIMEOUT_SECONDS
-    switch_mod.OPTIMISTIC_TIMEOUT_SECONDS = 5.0
+    original = heater._pending_timeout_seconds
+    heater._pending_timeout_seconds = 5.0
 
     try:
         await heater.async_turn_on()
@@ -636,7 +677,7 @@ async def test_pending_timeout_canceled_on_entity_removal():
         await asyncio.sleep(0)
         assert pending_task.done()
     finally:
-        switch_mod.OPTIMISTIC_TIMEOUT_SECONDS = original
+        heater._pending_timeout_seconds = original
 
 
 @pytest.mark.asyncio
