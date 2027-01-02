@@ -1,6 +1,6 @@
 name: 🐛 Bug Report
 description: Report a problem with the Joyonway Spa integration
-labels: ["bug"]
+labels: ["fix", "status: needs triage"]
 body:
   - type: markdown
     attributes:
